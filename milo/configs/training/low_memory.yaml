@@ -1,0 +1,53 @@
+# ========================================
+# 低显存训练配置（适用于 16GB GPU）
+# ========================================
+# 用于解决 OOM (Out of Memory) 问题
+# 主要优化：
+# 1. 降低训练分辨率
+# 2. 提高密集化阈值（减少点云数量）
+# 3. 更早停止密集化
+# 4. 降低深度正则化权重
+
+# 优化参数
+iterations: 30000
+position_lr_init: 0.00016
+position_lr_final: 0.0000016
+position_lr_delay_mult: 0.01
+position_lr_max_steps: 30000
+feature_lr: 0.0025
+opacity_lr: 0.025           # 原 0.05/2
+scaling_lr: 0.005
+rotation_lr: 0.001
+
+# ✅ 密集化控制（关键优化）
+percent_dense: 0.01         # 保持不变
+densification_interval: 100 # 保持不变
+opacity_reset_interval: 3000 # 保持不变
+densify_from_iter: 500      # 保持不变
+densify_until_iter: 12000   # ✅ 从 15000 降到 12000（提前停止密集化）
+densify_grad_threshold: 0.0004  # ✅ 从 0.0002 提高到 0.0004（减少密集化触发）
+
+# 其他参数
+lambda_dssim: 0.2
+random_background: false
+appearance_embeddings_lr: 0.001
+appearance_network_lr: 0.001
+
+# ========================================
+# 说明
+# ========================================
+# 
+# densify_grad_threshold 提高的影响：
+# - 原值 0.0002: 梯度 > 0.0002 时触发密集化
+# - 新值 0.0004: 梯度 > 0.0004 时触发密集化
+# - 结果：密集化更少，点云数量更可控
+#
+# densify_until_iter 降低的影响：
+# - 原值 15000: 到 15000 轮才停止密集化
+# - 新值 12000: 到 12000 轮就停止密集化
+# - 结果：更早停止增加点云，节省后期显存
+#
+# 配合深度正则化权重降低：
+# - depth_order_regularization_moge.yaml 中已将权重从 0.03 降到 0.01
+# - 减少深度正则化带来的额外梯度
+# - 降低密集化压力

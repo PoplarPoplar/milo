@@ -1,0 +1,27 @@
+# ========================================
+# MoGe 深度顺序正则化配置（推荐）
+# ========================================
+
+# 深度估计器类型
+depth_estimator: "moge"  # 使用 MoGe（可选值: "dav2", "moge"）
+
+# MoGe 模型配置
+moge_model_name: "microsoft/MoGe"  # HuggingFace 模型名称或本地路径
+moge_model_version: 'v2'            # v1 or v2
+moge_encoder: 'dinov2_vitl14'       # dinov2_vitl14, dinov2_vitb14
+moge_max_resolution: 1024           # 最大输入分辨率（根据 GPU 内存调整）
+
+# 深度融合参数
+depth_ratio: 0.0  # 期望深度和中值深度的混合比例（0.0 表示只使用期望深度）
+
+# 损失权重调度（针对 MoGe 的度量深度优化）
+weight_initial_value: 0.0            # 初始权重（训练开始时不使用深度正则化）
+weight_update_iters: [3000, 7000, 15000, 20000, 25000]  # 权重更新的迭代次数
+weight_update_values: [0.05, 0.01, 0.005, 0.001, 0.0001]   # ✅ 更温和的权重（适配 MoGe 的大深度值）
+
+# 深度顺序损失参数
+max_pixel_shift_ratio: 0.05  # 最大像素偏移比例（图像尺寸的 5%）
+normalize_loss: true          # 是否归一化损失
+log_space: false              # 是否在对数空间计算损失（MoGe 使用线性空间）
+log_scale: 20.0               # 对数空间的缩放因子（log_space=false 时忽略）
+reduction: "mean"             # 损失归约方式（"mean", "sum", "none"）

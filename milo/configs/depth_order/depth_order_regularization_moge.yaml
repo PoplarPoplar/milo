@@ -1,0 +1,210 @@
+# ========================================
+# MoGe 深度顺序正则化配置（优化版）
+# ========================================
+
+# ========================================
+# 基础模型配置
+# ========================================
+
+# 深度估计器类型
+depth_estimator: "moge"  # 使用 MoGe（可选值: "dav2", "moge"）
+
+# MoGe 模型配置
+moge_model_name: "Ruicheng/moge-2-vitl-normal"  # HuggingFace 模型名称或本地路径
+moge_model_version: 'v2'            # v1 or v2 (推荐 v2，支持法线预测和度量尺度)
+moge_encoder: 'dinov2_vitl14'       # dinov2_vitl14 (ViT-L), dinov2_vitb14 (ViT-B)
+moge_use_fp16: true                 # ✅ 使用 FP16 加速推理（节省显存，提升速度）
+moge_device: 'cuda'                 # 设备：'cuda' 或 'cpu'
+
+# ========================================
+# 分辨率和推理配置
+# ========================================
+
+# 分辨率设置
+moge_max_resolution: 512            # ✅ 降低到 512（节省显存）
+moge_resolution_level: 7            # ✅ 中高级别 (原来是 9)
+                                    # - 7: 平衡质量和显存
+                                    # - 对应约 2400 tokens
+
+# Token 数量配置（高级选项，通常由 resolution_level 自动决定）
+moge_num_tokens_min: 1200           # 最小 token 数量（对应 resolution_level=0）
+moge_num_tokens_max: 3600           # 最大 token 数量（对应 resolution_level=9）
+# 实际 tokens = moge_num_tokens_min + (resolution_level/9) * (max - min)
+
+# ========================================
+# MoGe 特有功能配置
+# ========================================
+
+# 输出重映射模式（MoGe 特有）
+moge_remap_output: 'exp'            # ✅ 'exp' 模式（默认配置）
+                                    # - 'exp': 深度以指数形式输出 (z = exp(z))
+                                    # - 'linear': 线性输出
+                                    # - 'sinh': 双曲正弦
+                                    # - 'sinh_exp': 混合模式
+
+# 度量尺度预测（v2 特有）
+moge_use_metric_scale: true         # ✅ 使用度量尺度头预测绝对深度
+moge_apply_mask: true               # ✅ 应用预测的掩码（移除无效区域）
+moge_force_projection: true         # ✅ 强制投影约束（确保几何一致性）
+
+# 边缘处理
+moge_remove_edges: true             # 是否移除深度边缘
+moge_edge_threshold: 0.04           # 边缘移除阈值（相对深度变化率）
+
+# 相机参数
+moge_fov_x: null                    # 水平视场角（度），null 表示自动估计
+                                    # 如果已知相机参数，可以设置为具体值（如 60.0）
+
+# ========================================
+# 深度融合参数
+# ========================================
+
+depth_ratio: 0.0                    # ✅ 深度融合比例
+                                    # - 0.0: 只使用 MoGe 的度量深度（推荐）
+                                    # - 0.3-0.7: 混合 MoGe 深度和中值深度
+                                    # - 注意：MoGe v2 已有 metric_scale_head，
+                                    #   通常不需要额外的深度融合
+
+# ========================================
+# 损失权重调度（深度正则化）
+# ========================================
+
+# 初始权重和更新策略
+weight_initial_value: 0.0           # ✅ 初始权重（训练开始时不使用深度正则化）
+
+# 权重更新时间表（针对 MoGe 优化 + 显存优化）
+weight_update_iters: [3000, 7000, 15000, 25000, 35000]
+# ✅ 更温和的权重调度（减少密集化压力）
+weight_update_values: [0.01, 0.005, 0.002, 0.001, 0.0005]
+# 说明：
+# - 迭代 0-3000: 权重 = 0.0 (不使用深度正则化，让模型先收敛)
+# - 迭代 3000-7000: 权重 = 0.01 (降低初始权重，减少梯度)
+# - 迭代 7000-15000: 权重 = 0.005 (稳定阶段)
+# - 迭代 15000-25000: 权重 = 0.002 (精细调整)
+# - 迭代 25000-35000: 权重 = 0.001 (微调)
+# - 迭代 35000+: 权重 = 0.0005 (最终微调)
+
+# ========================================
+# 深度顺序损失参数
+# ========================================
+
+# 像素采样配置
+max_pixel_shift_ratio: 0.05         # ✅ 最大像素偏移比例（图像尺寸的 5%）
+                                    # - 0.05: 在 1024x1024 图像中，最大偏移 51 像素
+                                    # - 适合捕捉局部深度关系
+
+# 损失计算配置
+normalize_loss: true                # ✅ 归一化损失（按有效像素数量归一化）
+log_space: false                    # ✅ 在线性空间计算损失（MoGe 已经处理了尺度）
+                                    # - false: 直接使用 MoGe 输出的深度值
+                                    # - true: 转换到对数空间（不推荐，MoGe remap='exp'）
+log_scale: 20.0                     # 对数空间缩放因子（log_space=false 时忽略）
+reduction: "mean"                   # ✅ 损失归约方式：'mean', 'sum', 'none'
+
+# ========================================
+# 深度预处理（MoGe 特有考虑）
+# ========================================
+
+# 深度值范围处理
+depth_clamp_min: 0.001              # ✅ 最小深度值（米）- 避免除零
+depth_clamp_max: 1000.0             # ✅ 最大深度值（米）- MoGe 训练时的上限
+depth_value_filter: true            # ✅ 过滤无效深度值（inf, nan）
+
+# 深度尺度归一化（可选）
+depth_normalize_by_median: false    # 是否按中值归一化深度
+                                    # - false: 使用 MoGe 的原始度量深度（推荐）
+                                    # - true: 归一化到场景中值
+
+# ========================================
+# 数据增强（与 MoGe 训练一致）
+# ========================================
+
+# 与 MoGe 训练时的增强保持一致
+image_augmentation:
+  enabled: true
+  methods:
+    - 'jittering'      # 色彩抖动
+    - 'jpeg_loss'      # JPEG 压缩失真
+    - 'blurring'       # 模糊
+    # - 'dof'          # 景深模拟（可选）
+    # - 'shot_noise'   # 拍摄噪声（可选）
+
+# FOV 增强范围（与 MoGe 训练一致）
+fov_augmentation:
+  enabled: false
+  absolute_range: [1, 179]      # 绝对 FOV 范围（度）
+  relative_range: [0.5, 1.0]    # 相对 FOV 范围
+
+# ========================================
+# 高级选项
+# ========================================
+
+# 批处理配置
+batch_size: 1                       # MoGe 推理批大小（通常为 1）
+num_workers: 0                      # 数据加载线程数（0 表示主线程）
+
+# 梯度检查点（节省显存）
+use_gradient_checkpointing: false   # 是否启用梯度检查点（训练时可用）
+
+# 输出配置
+output_normal_map: true             # ✅ 输出法线图（v2 支持）
+output_mask: true                   # ✅ 输出掩码
+output_point_cloud: false           # 是否输出点云（推理时可选）
+
+# 调试和监控
+verbose: true                       # 详细输出
+log_depth_stats: true               # 记录深度统计信息
+visualize_depth: false              # 可视化深度图（调试用）
+
+# ========================================
+# 注意事项和最佳实践
+# ========================================
+
+# 📝 关键配置说明：
+#
+# 1. **remap_output='exp'**：
+#    - MoGe v2 默认使用 'exp' 模式
+#    - 意味着深度已经通过 exp(z) 映射
+#    - 因此 log_space=false 是正确的
+#
+# 2. **metric_scale_head**：
+#    - MoGe v2 有专门的度量尺度预测头
+#    - 可以直接输出米制深度
+#    - depth_ratio=0.0 表示信任 MoGe 的度量深度
+#
+# 3. **权重调度**：
+#    - 比 DepthAnything V2 更温和（0.03 vs 1.0）
+#    - 因为 MoGe 的深度值范围可能更大
+#    - 避免深度正则化过强导致训练不稳定
+#
+# 4. **分辨率建议**：
+#    - 16GB GPU: max_resolution=768, resolution_level=7
+#    - 24GB GPU: max_resolution=1024, resolution_level=9
+#    - 48GB GPU: max_resolution=1536, resolution_level=9
+#
+# 5. **与其他损失的平衡**：
+#    - 如果使用 MSE/LPIPS 等损失，确保权重平衡
+#    - 深度正则化权重通常是主损失的 0.001-0.1 倍
+#
+# 6. **场景适配**：
+#    - 室内场景：可以使用更高的权重
+#    - 室外/大场景：使用更低的权重
+#    - 如果场景深度范围很大，降低权重
+
+# ========================================
+# 兼容性说明
+# ========================================
+
+# 与 DepthAnything V2 配置的对应关系：
+# depthanythingv2_checkpoint_dir -> moge_model_name
+# depthanythingv2_encoder -> moge_encoder
+# weight_update_* -> 保持一致，但值更温和
+# depth_ratio -> 保持一致
+# max_pixel_shift_ratio -> 保持一致
+# log_space: true (DAv2) -> false (MoGe) ⚠️ 重要区别
+
+# MoGe 特有的优势：
+# ✅ 支持法线预测（更好的几何理解）
+# ✅ 支持度量尺度（真实世界尺寸）
+# ✅ 支持掩码预测（自动分割有效区域）
+# ✅ 更强的泛化能力（24 个数据集混合训练）

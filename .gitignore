@@ -1,6 +1,7 @@
 *.pyc
 .vscode
 output*/
+data/
 build
 __pycache__
 tensorboard_3d

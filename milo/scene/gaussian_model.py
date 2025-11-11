@@ -931,8 +931,12 @@ class GaussianModel:
         selected_pts_mask = torch.logical_and(selected_pts_mask,
                                               torch.max(self.get_scaling, dim=1).values > self.percent_dense*scene_extent)
 
-        stds = self.get_scaling[selected_pts_mask].repeat(N,1)
-        means =torch.zeros((stds.size(0), 3),device="cuda")
+        stds = self.get_scaling[selected_pts_mask].repeat(N, 1)
+        # # 1) 把 NaN/Inf 替换为合理值（例如 1e-6）
+        # stds = torch.nan_to_num(stds, nan=1e-6, posinf=1e6, neginf=1e-6)
+        # # 2) 确保最小是非常小的正数（避免 0）
+        # stds = torch.clamp(stds, min=1e-6)
+        means = torch.zeros((stds.size(0), 3), device=stds.device)
         samples = torch.normal(mean=means, std=stds)
         rots = build_rotation(self._rotation[selected_pts_mask]).repeat(N,1,1)
         new_xyz = torch.bmm(rots, samples.unsqueeze(-1)).squeeze(-1) + self.get_xyz[selected_pts_mask].repeat(N, 1)
@@ -996,8 +1000,12 @@ class GaussianModel:
         selected_pts_mask = torch.logical_or(selected_pts_mask, padded_mask)
         
 
-        stds = self.get_scaling[selected_pts_mask].repeat(N,1)
-        means = torch.zeros((stds.size(0), 3),device="cuda")
+        stds = self.get_scaling[selected_pts_mask].repeat(N, 1)
+        # # 1) 把 NaN/Inf 替换为合理值（例如 1e-6）
+        # stds = torch.nan_to_num(stds, nan=1e-6, posinf=1e6, neginf=1e-6)
+        # # 2) 确保最小是非常小的正数（避免 0）
+        # stds = torch.clamp(stds, min=1e-6)
+        means = torch.zeros((stds.size(0), 3), device=stds.device)
         samples = torch.normal(mean=means, std=stds)
         rots = build_rotation(self._rotation[selected_pts_mask]).repeat(N,1,1)
         new_xyz = torch.bmm(rots, samples.unsqueeze(-1)).squeeze(-1) + self.get_xyz[selected_pts_mask].repeat(N, 1)
@@ -1584,8 +1592,12 @@ class GaussianModel:
         selected_pts_mask = torch.logical_and(selected_pts_mask,
                                               torch.max(self.get_scaling, dim=1).values > self.percent_dense*scene_extent)
 
-        stds = self.get_scaling[selected_pts_mask].repeat(N,1)
-        means =torch.zeros((stds.size(0), 3),device="cuda")
+        stds = self.get_scaling[selected_pts_mask].repeat(N, 1)
+        # # 1) 把 NaN/Inf 替换为合理值（例如 1e-6）
+        # stds = torch.nan_to_num(stds, nan=1e-6, posinf=1e6, neginf=1e-6)
+        # # 2) 确保最小是非常小的正数（避免 0）
+        # stds = torch.clamp(stds, min=1e-6)
+        means = torch.zeros((stds.size(0), 3), device=stds.device)
         samples = torch.normal(mean=means, std=stds)
         rots = build_rotation(self._rotation[selected_pts_mask]).repeat(N,1,1)
         new_xyz = torch.bmm(rots, samples.unsqueeze(-1)).squeeze(-1) + self.get_xyz[selected_pts_mask].repeat(N, 1)
@@ -1631,7 +1643,11 @@ class GaussianModel:
         new_xyz = self._xyz[selected_pts_mask]
         # sample a new gaussian instead of fixing position
         stds = self.get_scaling[selected_pts_mask]
-        means =torch.zeros((stds.size(0), 3),device="cuda")
+        # # 1) 把 NaN/Inf 替换为合理值（例如 1e-6）
+        # stds = torch.nan_to_num(stds, nan=1e-6, posinf=1e6, neginf=1e-6)
+        # # 2) 确保最小是非常小的正数（避免 0）
+        # stds = torch.clamp(stds, min=1e-6)
+        means = torch.zeros((stds.size(0), 3), device=stds.device)
         samples = torch.normal(mean=means, std=stds)
         rots = build_rotation(self._rotation[selected_pts_mask])
         new_xyz = torch.bmm(rots, samples.unsqueeze(-1)).squeeze(-1) + self.get_xyz[selected_pts_mask]
